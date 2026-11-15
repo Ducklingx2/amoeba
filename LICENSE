@@ -1,24 +1,53 @@
-This is free and unencumbered software released into the public domain.
+# Amoeba Proprietary Licence (APL)
+**Version 1.0**
 
-Anyone is free to copy, modify, publish, use, compile, sell, or
-distribute this software, either in source code form or as a compiled
-binary, for any purpose, commercial or non-commercial, and by any
-means.
+Copyright © 2026 Amoeba contributors. All rights reserved.
 
-In jurisdictions that recognize copyright laws, the author or authors
-of this software dedicate any and all copyright interest in the
-software to the public domain. We make this dedication for the benefit
-of the public at large and to the detriment of our heirs and
-successors. We intend this dedication to be an overt act of
-relinquishment in perpetuity of all present and future rights to this
-software under copyright law.
+## 1. Ownership
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
+All source code, documentation, specifications, designs, and other materials distributed as part of the Amoeba project (collectively, the "Software") are protected by applicable intellectual property laws.
 
-For more information, please refer to <https://unlicense.org>
+Unless explicitly stated otherwise, all rights, title, and interest in the Software remain with their respective copyright holders.
+
+## 2. No General Licence
+
+No licence or permission is granted to any person to use, reproduce, modify, distribute, sublicense, sell, or otherwise exploit the Software.
+
+Any permission must be explicitly granted in writing by the applicable copyright holder.
+
+## 3. Restricted Activities
+
+Without prior written permission, you may not:
+
+- Copy, reproduce, or redistribute the Software.
+- Modify, adapt, translate, or create derivative works based on the Software.
+- Sell, rent, lease, sublicense, or commercially exploit the Software.
+- Incorporate the Software into another product, service, or project.
+- Publish modified or repackaged versions of the Software.
+- Claim authorship or ownership of the Software.
+- Remove or alter copyright notices or licence information.
+- Use the Software as the basis for a competing implementation.
+
+## 4. Third-Party Components
+
+This licence does not override the licences of third-party dependencies, libraries, tools, or other materials incorporated into or used by the Software.
+
+Such components remain subject to their respective licences.
+
+## 5. No Warranty
+
+The Software is provided "AS IS", without warranties of any kind, to the maximum extent permitted by applicable law.
+
+## 6. Termination
+
+Any permission granted separately in writing may be terminated according to its stated terms.
+
+Upon termination, the recipient must cease activities that are no longer authorised.
+
+## 7. Reservation of Rights
+
+All rights not expressly granted in writing are reserved by the applicable copyright holder.
+
+## 8. Governing Law
+
+This licence is subject to applicable law. Any governing law or jurisdiction must be established in a separately agreed written arrangement where required.
