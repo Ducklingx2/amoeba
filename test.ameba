@@ -1,0 +1,9 @@
+f int Addition(int x, int y = 10)
+    r x + y
+
+falias Addition as Add
+
+v int result = Add(20)
+
+>p result
+>p Addition(5, 15)
