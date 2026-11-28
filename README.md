@@ -198,5 +198,4 @@ See [LICENSE](LICENSE) for licensing information.
 
 ---
 
-**Amoeba**  
-*Small language. Big ambitions.*
+Amoeba
