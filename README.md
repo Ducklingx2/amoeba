@@ -35,10 +35,6 @@ Designed to make programming expressive without making the syntax unnecessarily 
 - Return statements.
 - Local function scopes.
 
-### Aliases
-- Variable aliases with `valias`.
-- Function aliases with `falias`.
-
 ### Operators
 - Arithmetic: `+`, `-`, `*`, `/`, `%`, `**`
 - Comparison: `==`, `!=`, `<`, `>`, `<=`, `>=`
