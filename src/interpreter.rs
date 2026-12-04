@@ -82,11 +82,8 @@ enum Flow {
 // =========================
 
 pub struct Interpreter {
-    // Each function call gets its own variable scope.
-    // Rc allows aliases to reference the same variable.
     scopes: Vec<HashMap<String, Rc<RefCell<Variable>>>>,
 
-    // Rc allows function aliases to reference the same function.
     functions: HashMap<String, Rc<Function>>,
 }
 
@@ -255,32 +252,6 @@ impl Interpreter {
                 };
 
                 return Ok(Flow::Return(value));
-            }
-
-            Stmt::VariableAlias { original, alias } => {
-                let variable = self.find_variable(original).ok_or_else(|| {
-                    format!(
-                        "Cannot create alias '{}': variable '{}' does not exist",
-                        alias, original
-                    )
-                })?;
-
-                self.declare_variable(alias.clone(), variable)?;
-            }
-
-            Stmt::FunctionAlias { original, alias } => {
-                if self.functions.contains_key(alias) {
-                    return Err(format!("Function '{}' is already declared", alias));
-                }
-
-                let function = self.functions.get(original).cloned().ok_or_else(|| {
-                    format!(
-                        "Cannot create alias '{}': function '{}' does not exist",
-                        alias, original
-                    )
-                })?;
-
-                self.functions.insert(alias.clone(), function);
             }
 
             Stmt::Expression(expression) => {

@@ -1,3 +1,4 @@
+use crate::errors::{Diagnostic, Span};
 use crate::lexer::{Token, TokenKind};
 use std::mem::discriminant;
 
@@ -77,13 +78,21 @@ pub enum RandomSource {
     Collection(Box<Expr>),
 }
 
-#[derive(Debug, Clone)]
+// =========================
+// MUTABILITY
+// =========================
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Mutability {
-    Mutable,
     Immutable,
-    CollectionImmutable,
-    FullyImmutable,
+    Mutable,
+    CollectionMutable,
+    CompletelyMutable,
 }
+
+// =========================
+// STATEMENTS
+// =========================
 
 #[derive(Debug, Clone)]
 pub enum Stmt {
@@ -109,17 +118,6 @@ pub enum Stmt {
     },
 
     Return(Option<Expr>),
-
-    VariableAlias {
-        original: String,
-        alias: String,
-    },
-
-    FunctionAlias {
-        original: String,
-        alias: String,
-    },
-
     Expression(Expr),
 }
 
@@ -137,7 +135,7 @@ impl<'a> Parser<'a> {
         Self { tokens, current: 0 }
     }
 
-    pub fn parse(&mut self) -> Result<Vec<Stmt>, String> {
+    pub fn parse(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
         let mut statements = Vec::new();
 
         while !self.is_at_end() {
@@ -159,21 +157,25 @@ impl<'a> Parser<'a> {
     // STATEMENTS
     // =========================
 
-    fn parse_statement(&mut self) -> Result<Stmt, String> {
+    fn parse_statement(&mut self) -> Result<Stmt, Diagnostic> {
+        // Explicitly mutable variable.
         if self.matches(&TokenKind::Mutable) {
             return self.parse_variable(Mutability::Mutable);
         }
 
-        if self.matches(&TokenKind::Immutable) {
+        // Mutable collection contents, immutable binding.
+        if self.matches(&TokenKind::CollectionMutable) {
+            return self.parse_variable(Mutability::CollectionMutable);
+        }
+
+        // Mutable binding and mutable collection contents.
+        if self.matches(&TokenKind::CompletelyMutable) {
+            return self.parse_variable(Mutability::CompletelyMutable);
+        }
+
+        // Ordinary declarations are immutable by default.
+        if matches!(&self.peek().kind, TokenKind::Type(_)) {
             return self.parse_variable(Mutability::Immutable);
-        }
-
-        if self.matches(&TokenKind::CollectionImmutable) {
-            return self.parse_variable(Mutability::CollectionImmutable);
-        }
-
-        if self.matches(&TokenKind::FullyImmutable) {
-            return self.parse_variable(Mutability::FullyImmutable);
         }
 
         if self.matches(&TokenKind::Print) {
@@ -192,15 +194,6 @@ impl<'a> Parser<'a> {
             return self.parse_return();
         }
 
-        if self.matches(&TokenKind::VariableAlias) {
-            return self.parse_alias(false);
-        }
-
-        if self.matches(&TokenKind::FunctionAlias) {
-            return self.parse_alias(true);
-        }
-
-        // Expression statements, including function calls.
         let expression = self.parse_expression()?;
 
         Ok(Stmt::Expression(expression))
@@ -210,7 +203,7 @@ impl<'a> Parser<'a> {
     // VARIABLES
     // =========================
 
-    fn parse_variable(&mut self, mutability: Mutability) -> Result<Stmt, String> {
+    fn parse_variable(&mut self, mutability: Mutability) -> Result<Stmt, Diagnostic> {
         let mut declared_type = None;
 
         if let TokenKind::Type(name) = self.peek().kind.clone() {
@@ -224,7 +217,8 @@ impl<'a> Parser<'a> {
 
         let mut initializer = self.parse_expression()?;
 
-        // v str name = Vihaan
+        // Preserve existing shorthand string declaration:
+        // str name = Vihaan
         if declared_type.as_deref() == Some("str") {
             if let Expr::Identifier(value) = initializer {
                 initializer = Expr::String(value);
@@ -243,7 +237,7 @@ impl<'a> Parser<'a> {
     // PRINT
     // =========================
 
-    fn parse_print(&mut self) -> Result<Stmt, String> {
+    fn parse_print(&mut self) -> Result<Stmt, Diagnostic> {
         let expression = self.parse_expression()?;
 
         Ok(Stmt::Print(expression))
@@ -253,8 +247,7 @@ impl<'a> Parser<'a> {
     // RETURN
     // =========================
 
-    fn parse_return(&mut self) -> Result<Stmt, String> {
-        // Bare return.
+    fn parse_return(&mut self) -> Result<Stmt, Diagnostic> {
         if self.check(&TokenKind::Newline) || self.check(&TokenKind::Dedent) || self.is_at_end() {
             return Ok(Stmt::Return(None));
         }
@@ -268,7 +261,7 @@ impl<'a> Parser<'a> {
     // IF / ELSE IF / ELSE
     // =========================
 
-    fn parse_if(&mut self) -> Result<Stmt, String> {
+    fn parse_if(&mut self) -> Result<Stmt, Diagnostic> {
         let condition = self.parse_parenthesized_condition()?;
         let body = self.parse_required_block()?;
 
@@ -293,7 +286,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_parenthesized_condition(&mut self) -> Result<Expr, String> {
+    fn parse_parenthesized_condition(&mut self) -> Result<Expr, Diagnostic> {
         self.consume(&TokenKind::LeftParen, "Expected '(' before condition")?;
 
         let condition = self.parse_expression()?;
@@ -307,11 +300,9 @@ impl<'a> Parser<'a> {
     // FUNCTIONS
     // =========================
 
-    fn parse_function(&mut self) -> Result<Stmt, String> {
+    fn parse_function(&mut self) -> Result<Stmt, Diagnostic> {
         let mut return_type = None;
 
-        // Optional return type:
-        // f int Addition(...)
         if let TokenKind::Type(name) = self.peek().kind.clone() {
             return_type = Some(name);
             self.advance();
@@ -324,12 +315,10 @@ impl<'a> Parser<'a> {
         let mut parameters = Vec::new();
         let mut found_default = false;
 
-        // Parse parameters.
         if !self.check(&TokenKind::RightParen) {
             loop {
                 let mut declared_type = None;
 
-                // Optional parameter type.
                 if let TokenKind::Type(name) = self.peek().kind.clone() {
                     declared_type = Some(name);
                     self.advance();
@@ -337,7 +326,6 @@ impl<'a> Parser<'a> {
 
                 let parameter_name = self.consume_identifier("Expected parameter name")?;
 
-                // Optional default value.
                 let default_value = if self.matches(&TokenKind::Assign) {
                     found_default = true;
                     Some(self.parse_expression()?)
@@ -379,28 +367,10 @@ impl<'a> Parser<'a> {
     }
 
     // =========================
-    // ALIASES
-    // =========================
-
-    fn parse_alias(&mut self, function: bool) -> Result<Stmt, String> {
-        let original = self.consume_identifier("Expected original name")?;
-
-        self.consume_identifier_as("as")?;
-
-        let alias = self.consume_identifier("Expected alias name")?;
-
-        if function {
-            Ok(Stmt::FunctionAlias { original, alias })
-        } else {
-            Ok(Stmt::VariableAlias { original, alias })
-        }
-    }
-
-    // =========================
     // INDENTED BLOCKS
     // =========================
 
-    fn parse_required_block(&mut self) -> Result<Vec<Stmt>, String> {
+    fn parse_required_block(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
         self.consume(&TokenKind::Newline, "Expected a new line before block")?;
 
         self.consume(&TokenKind::Indent, "Expected an indented block")?;
@@ -424,11 +394,11 @@ impl<'a> Parser<'a> {
     // EXPRESSIONS
     // =========================
 
-    fn parse_expression(&mut self) -> Result<Expr, String> {
+    fn parse_expression(&mut self) -> Result<Expr, Diagnostic> {
         self.parse_or()
     }
 
-    fn parse_or(&mut self) -> Result<Expr, String> {
+    fn parse_or(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_and()?;
 
         while self.matches(&TokenKind::Or) {
@@ -440,7 +410,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_and(&mut self) -> Result<Expr, String> {
+    fn parse_and(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_equality()?;
 
         while self.matches(&TokenKind::And) {
@@ -452,7 +422,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_equality(&mut self) -> Result<Expr, String> {
+    fn parse_equality(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_comparison()?;
 
         loop {
@@ -476,7 +446,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_comparison(&mut self) -> Result<Expr, String> {
+    fn parse_comparison(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_term()?;
 
         loop {
@@ -504,7 +474,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_term(&mut self) -> Result<Expr, String> {
+    fn parse_term(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_factor()?;
 
         loop {
@@ -528,7 +498,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_factor(&mut self) -> Result<Expr, String> {
+    fn parse_factor(&mut self) -> Result<Expr, Diagnostic> {
         let mut expression = self.parse_unary()?;
 
         loop {
@@ -554,7 +524,7 @@ impl<'a> Parser<'a> {
         Ok(expression)
     }
 
-    fn parse_unary(&mut self) -> Result<Expr, String> {
+    fn parse_unary(&mut self) -> Result<Expr, Diagnostic> {
         if self.matches(&TokenKind::Minus) {
             let right = self.parse_unary()?;
 
@@ -576,7 +546,7 @@ impl<'a> Parser<'a> {
         self.parse_power()
     }
 
-    fn parse_power(&mut self) -> Result<Expr, String> {
+    fn parse_power(&mut self) -> Result<Expr, Diagnostic> {
         let expression = self.parse_primary()?;
 
         if self.matches(&TokenKind::Power) {
@@ -600,7 +570,7 @@ impl<'a> Parser<'a> {
     // PRIMARY EXPRESSIONS
     // =========================
 
-    fn parse_primary(&mut self) -> Result<Expr, String> {
+    fn parse_primary(&mut self) -> Result<Expr, Diagnostic> {
         let token = self.advance().clone();
 
         let mut expression = match token.kind {
@@ -663,15 +633,16 @@ impl<'a> Parser<'a> {
             TokenKind::Random => self.parse_random()?,
 
             _ => {
-                return Err(format!(
-                    "Unexpected token at line {}, column {}",
-                    token.line, token.column
+                return Err(Diagnostic::error(
+                    "P003",
+                    "Unexpected token",
+                    "This token cannot start an expression",
+                    Some(Span::point(token.line, token.column)),
                 ));
             }
         };
 
         // Function calls and nested calls.
-        // Example: Addition(10, Multiply(2, 3))
         while self.matches(&TokenKind::LeftParen) {
             let mut arguments = Vec::new();
 
@@ -703,7 +674,7 @@ impl<'a> Parser<'a> {
     // RANDOM
     // =========================
 
-    fn parse_random(&mut self) -> Result<Expr, String> {
+    fn parse_random(&mut self) -> Result<Expr, Diagnostic> {
         let mut count = 1;
 
         if self.matches(&TokenKind::Dot) {
@@ -712,7 +683,7 @@ impl<'a> Parser<'a> {
             if let TokenKind::Number(value) = token.kind {
                 count = value
                     .parse::<usize>()
-                    .map_err(|_| "Invalid random count".to_string())?;
+                    .map_err(|_| self.error("Invalid random count"))?;
             } else {
                 return Err(self.error("Expected count after rdm."));
             }
@@ -750,21 +721,14 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn consume_identifier(&mut self, message: &str) -> Result<String, String> {
+    fn consume_identifier(&mut self, message: &str) -> Result<String, Diagnostic> {
         match self.advance().kind.clone() {
             TokenKind::Identifier(name) => Ok(name),
             _ => Err(self.error(message)),
         }
     }
 
-    fn consume_identifier_as(&mut self, expected: &str) -> Result<(), String> {
-        match self.advance().kind.clone() {
-            TokenKind::Identifier(name) if name == expected => Ok(()),
-            _ => Err(self.error(&format!("Expected '{}'", expected))),
-        }
-    }
-
-    fn consume(&mut self, expected: &TokenKind, message: &str) -> Result<(), String> {
+    fn consume(&mut self, expected: &TokenKind, message: &str) -> Result<(), Diagnostic> {
         if self.matches(expected) {
             Ok(())
         } else {
@@ -805,12 +769,14 @@ impl<'a> Parser<'a> {
         matches!(self.tokens[self.current].kind, TokenKind::Eof)
     }
 
-    fn error(&self, message: &str) -> String {
+    fn error(&self, message: &str) -> Diagnostic {
         let token = self.peek();
 
-        format!(
-            "Parser error at line {}, column {}: {}",
-            token.line, token.column, message
+        Diagnostic::error(
+            "P003",
+            "Unexpected token",
+            message,
+            Some(Span::point(token.line, token.column)),
         )
     }
 }

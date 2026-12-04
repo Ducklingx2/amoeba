@@ -1,3 +1,4 @@
+mod errors;
 mod interpreter;
 mod lexer;
 mod parser;
@@ -42,13 +43,13 @@ fn main() {
                 }
 
                 Err(error) => {
-                    eprintln!("Parser error: {error}");
+                    eprintln!("{}", error.render(&args[1], &source));
                 }
             }
         }
 
         Err(error) => {
-            eprintln!("Lexer error: {error}");
+            eprintln!("{}", error.render(&args[1], &source));
         }
     }
 }
